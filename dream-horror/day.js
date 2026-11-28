@@ -87,7 +87,7 @@ function persist() { try { localStorage.setItem(SAVE, JSON.stringify({ xp: D.xp,
 function newDay(n, keep) {
   const prev = keep || {};
   D = {
-    n, t: 360, money: S.carryMoney != null ? S.carryMoney : 160, energy: 100, stress: 10, loc: 'home', tin: prev.tin || 40, tut: !!prev.tut, implants: prev.implants || [], stim: 0, hush: false,
+    n, t: 360, money: S.carryMoney != null ? S.carryMoney : 160, energy: 100, stress: 10, loc: 'home', tin: prev.tin || 40, tut: !!prev.tut, alley: prev.alley || 0, nora: false, implants: prev.implants || [], stim: 0, hush: false,
     xp: prev.xp || { pcb: 0, lathe: 0 }, parts: prev.parts || { board: 0, barrel: 0 }, ing: prev.ing || { rice: 1, algae: 0, protein: 0 }, meals: 0, meds: { real: 0, fake: 0 }, chalk: false,
     strike: Math.random() < .4 ? [600 + ((Math.random() * 3) | 0) * 30, 780] : null, log: [], earned: 0, spent: 0, jobs: 0, ended: false,
   };
@@ -202,6 +202,7 @@ function gamePCB(nets, secs, title, done, note) {
 
 /* — lathe turning — */
 function gameLathe(tol, title, done) {
+  if (HL.perk('steadyHands')) tol += .1;
   const N = 60, R0 = 20, target = 11 + ((Math.random() * 5) | 0) + .5, prof = Array(N).fill(R0); let pos = 0, running = false, passes = 0, toolR = 20, last = performance.now();
   miniOpen(`<h3>${title}</h3><p>Turn the shaft to <b>⌀ ${(target * 2).toFixed(1)} mm</b> (radius ${target}) ±${tol}. Move the mouse up/down (or W/S) to set the cutter. <b>Space</b> starts a pass. Cut too deep and the metal is gone. Two passes max.</p>
     <canvas id="lathe" width="560" height="230"></canvas><p id="lS"></p><div class="mrow"><button class="mbtn" id="lGo">Start pass (Space)</button><button class="mbtn k" id="lDone">Finish part</button></div>`);
@@ -227,7 +228,7 @@ function gameLathe(tol, title, done) {
 
 /* — soldering: heat the pad, feed the solder, release — */
 function gameSolder(n, o, done) {
-  o = o || {}; const pads = Array.from({ length: n }, () => 'idle'), BAND = [50, 80], res = [];
+  o = o || {}; const pads = Array.from({ length: n }, () => 'idle'), BAND = HL.perk('steadyHands') ? [46, 84] : [50, 80], res = [];
   let k = 0, temp = 20, flow = 0, cold = 0, burn = 0, heat = false, feed = false, fed = false, locked = false;
   miniOpen(`<h3>${o.title || 'Soldering'}</h3><p id="slC">${o.coach ? '' : 'Heat each pad, feed solder, release. Shiny and cone-shaped is good.'}</p>
     <div class="sboard">${pads.map((_, i) => `<div class="spad" data-i="${i}"><b></b></div>`).join('')}</div>
@@ -292,7 +293,7 @@ function lessonSolder() {
 
 /* — cooking: keep the pot in the green — */
 function gameCook(rec, done) {
-  let T0 = 20, held = false, left = 12, inz = 0; const [lo, hi] = rec.zone;
+  let T0 = 20, held = false, left = 12, inz = 0; const wd = HL.perk('kitchenWit') ? 5 : 0, lo = rec.zone[0] - wd, hi = rec.zone[1] + wd;
   miniOpen(`<h3>${rec.n}</h3><p>Hold <b>Space</b> (or the button) to heat; release to let it cool. Keep the pot inside the green band for as long as you can.</p>
     <div class="heat"><div class="zone" style="bottom:${lo}%;height:${hi - lo}%"></div><div class="fill" id="hF"></div></div><div class="tbar"><i id="hT"></i></div><p id="hS"></p>
     <div class="mrow"><button class="mbtn" id="hBtn">Hold to heat</button></div>`);
@@ -370,8 +371,9 @@ function buy(what) {
     drops: [25, 'Tinnitus drops. The ringing softens for a night.', () => { D.tin = clamp(D.tin - 30, 0, 100); }],
     stim: [15, '"Wake" tablet: energy now, a bill later.', () => { D.energy = clamp(D.energy + 40, 0, 100); D.stress = clamp(D.stress + 10, 0, 100); D.stim++; }],
     hush: [18, '"Hush": a heavy, dreamless night. You will not hear the echoes.', () => { D.hush = true; D.stress = clamp(D.stress - 30, 0, 100); }] }[what];
-  if (D.money < P[0]) { log(`Not enough: ${P[0]} ₵.`); return render(); }
-  spend(P[0]); P[2](); adv(10); log(P[1]); render();
+  const price = Math.floor(P[0] * (what === 'med' && HL.perk('kitchenWit') ? .75 : 1));
+  if (D.money < price) { log(`Not enough: ${price} ₵.`); return render(); }
+  spend(price); P[2](); if (what === 'fake' || what === 'stim' || what === 'hush') D.alley++; adv(10); log(P[1]); render();
 }
 function install(k) {
   const v = window.HLMaps.IMPLANTS[k]; if (D.implants.includes(k)) return; if (D.money < v.cost) { log(`The ripperdoc wants ${v.cost} ₵ for the ${v.name}.`); return render(); }
@@ -382,6 +384,25 @@ function buyIng(k) { if (D.money < PRICES[k]) { log('Not enough credits.'); retu
 function sellPart(k) { if (!D.parts[k]) return; D.parts[k]--; const v = k === 'board' ? 38 : 30; earn(v); adv(5); log(`Sold a ${k} for ${v} ₵ (it would have upgraded your ship).`); persist(); render(); }
 function nap() { adv(60); D.energy = clamp(D.energy + 28, 0, 100); D.stress = clamp(D.stress - 8, 0, 100); log('You lie down for an hour. The meter ticks through the wall.'); render(); }
 
+/* The cast's NPCs (archetypes.js): each teaches a boon once you have shown them something. */
+const NPC_OK = {
+  caregiver: () => D.meals > 0 && D.meds.real > 0,
+  mentor: () => D.tut,
+  trickster: () => D.alley >= 2,
+  sage: () => S.heard.size >= 2,
+};
+function npcActions(L) {
+  const out = [];
+  (window.HLArch ? window.HLArch.cast : []).forEach(a => {
+    if (a.role !== 'npc' || a.status !== 'built' || a.where.mode !== 'day' || a.where.loc !== L) return;
+    if (a.id === 'innocent') { out.push(act(`Talk: ${a.name}`, `${a.title}. ${D.nora ? 'She is asleep now.' : a.boon + ' (30 min)'}`, 'Sit with her', () => { D.nora = true; D.stress = clamp(D.stress - 25, 0, 100); S.comfort = true; adv(30); log(a.lines.grant); render(); }, { disabled: D.nora, cls: 'alt' })); return; }
+    const have = S.perks.has(a.perk), ok = (NPC_OK[a.id] || (() => false))();
+    if (have) out.push(act(`Talk: ${a.name}`, `${a.title}. Learned: ${a.boon}`, 'Talk', () => { log(a.lines.again); render(); }, { cls: 'alt' }));
+    else if (ok) out.push(act(`${a.name} will teach you`, `${a.title}. ${a.boon}`, 'Learn', () => { HL.grantPerk(a.perk, a.name, a.lines.grant.replace(/^[^:]+: ?/, '')); log(a.lines.grant); render(); }, { cls: 'warn' }));
+    else out.push(act(`Talk: ${a.name}`, `${a.title}. ${a.how}`, 'Not yet', () => { log(a.lines.locked); render(); }, { cls: 'alt' }));
+  });
+  return out;
+}
 function actions() {
   const L = D.loc, a = [];
   const bus = to => to !== L && act(`Bus to ${LOCS[to].n}`, `${busFare(L, to)} ₵ · ${busTime(L, to)} min · next departure ${fmt(Math.ceil(D.t / 20) * 20)}${strikeNow(Math.ceil(D.t / 20) * 20) ? ' — STRIKE, no service' : ''}`, 'Ride', () => ride(to), { disabled: strikeNow(Math.ceil(D.t / 20) * 20) });
@@ -408,6 +429,7 @@ function actions() {
   }
   if (L === 'tower') a.push(act('RESISTANCE CONTRACT: raid the Arasaka Tower', `~3 h · 4 floors, Hotline-style: guards with vision cones and ears, doors, executions · you can use only the ${D.implants.length} improvement(s) installed at the ripperdoc · pays by score · −30 energy`, 'Take the raid', () => { if (tired(30)) return; HL.goChapter(HL.idx.hotline); }, { cls: 'warn' }));
   if (L === 'tower') a.push(act('HIGH-LEVEL JOB: Arasaka engineering contract', `4 h · lathe + PCB specs · up to 180 ₵ (50% — no licence) + parts · needs L2 in both (you: PCB L${skill('pcb')}, Lathe L${skill('lathe')})`, 'Take contract', jobHigh, { disabled: skill('pcb') < 2 || skill('lathe') < 2 }));
+  a.push(...npcActions(L));
   Object.keys(LOCS).forEach(k => { if (k !== L) { a.push(bus(k)); a.push(walkTo(k)); } });
   return a.filter(Boolean);
 }
@@ -439,10 +461,10 @@ function endDay() {
   });
 }
 function nightAfter() {
-  const keep = { implants: D.implants, tut: D.tut, xp: D.xp, parts: D.parts, ing: D.ing, tin: Math.max(0, D.tin - 5) }; persist();
+  const keep = { alley: D.alley, implants: D.implants, tut: D.tut, xp: D.xp, parts: D.parts, ing: D.ing, tin: Math.max(0, D.tin - 5) }; persist();
   S.fromDay = true; const n = D.n + 1; S.nextDay = { n, keep }; S.family && (S.family.fakeMed = S.fakeMed);
   HL.goChapter(S.pirateSeen ? 2 : HL.idx.pirate); HL.lockPointer();
-  S.sanity = clamp(.92 - (S.stim || 0) * .08 - (S.tinnitus || 0) / 400 - (S.psyBase || 0) / 300, .3, 1); S.ring = Math.max(S.ring, (S.stim || 0) * .01);
+  S.sanity = clamp(.92 - (S.stim || 0) * .08 - (S.tinnitus || 0) / 400 - (S.psyBase || 0) / 300 + (S.comfort ? .1 : 0), .3, 1); S.comfort = false; S.ring = Math.max(S.ring, (S.stim || 0) * .01);
 }
 
 /* ───────────── the Day chapter (3D backdrop: the skyline of Poors on the terminator) ───────────── */

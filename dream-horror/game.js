@@ -232,6 +232,12 @@ const S = {
   running: false, paused: false, time: 0, chapter: -1, sanity: 1, insanBase: 0, spike: 0, flash: 0, fade: 1, fadeTarget: 1,
   eye: 0, listen: 0, ring: 0, seated: false, uiMode: false, heard: new Set(), moleHelped: false, citations: 0, flashlightOn: true, scrape: 0, wind: 0, tension: 0, input: true, fovKick: 0, shake: 0, wading: false,
 };
+/* Boons (perks): earned from NPCs and mid-bosses (archetypes.js), kept between runs. */
+S.perks = new Set(); try { (JSON.parse(localStorage.getItem('hl-perks') || '[]')).forEach(p => S.perks.add(p)); } catch (e) { /* private mode */ }
+function grantPerk(perk, who, text) {
+  if (!perk || S.perks.has(perk)) return false; S.perks.add(perk); try { localStorage.setItem('hl-perks', JSON.stringify([...S.perks])); } catch (e) { /* ignore */ }
+  say(`${who}: ${text}`, 7500); A.chime(); return true;
+}
 S.calm = /calm=1/.test(location.search) || !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);   // accessibility: no camera roll, FOV kicks, shake or breathing walls
 const player = { x: 0, z: 0, yaw: 0, pitch: 0, bob: 0, lastStep: 0, r: 0.32, vx: 0, vz: 0 };
 const colliders = [], interactables = [], updaters = [];
@@ -397,7 +403,7 @@ function addEcho(id, x, z, line) {
 }
 function hearEcho(e) {
   e.dying = true; e.it.on = false; S.heard.add(e.id); A.chime(); S.ring = .02;
-  S.sanity = Math.min(1, S.sanity + .25); say(e.line, 8000);
+  S.sanity = Math.min(1, S.sanity + (S.perks.has('resonance') ? .375 : .25)); say(e.line, 8000);
 }
 function updateEchoes(dt) {
   for (let i = echoes.length - 1; i >= 0; i--) {
@@ -1058,7 +1064,8 @@ const chOffice = {
   finish() {
     if (this.finished) return; this.finished = true; this.free = null; this.afterHouse = null; this.scale = 1; $('ofSummary').querySelector('h1').textContent = 'End of shift';
     S.ring = .035; S.flash = .6; A.sting(.9);
-    this.wage = 400 + this.correct * 10 - this.cit * 15; this.savings = 260;
+    if (this.cit <= 1) grantPerk('byTheBook', 'Director Valtis', 'One citation, or none. Stay by the book, inspector.');
+    const bb = S.perks.has('byTheBook'); this.wage = 400 + (bb ? 40 : 0) + this.correct * 10 - this.cit * (bb ? 8 : 15); this.savings = 260;
     $('sumBody').innerHTML = `Processed ${APPS.length} · correct ${this.correct} · citations ${this.cit}<br>
       Wage (400 + 10 per correct − 15 per citation): <b>${this.wage.toFixed(1)} ₵</b> · savings <b>${this.savings} ₵</b><br>
       <i>Under your door: a Concord Greening Loan offer. Pre-filled. Pre-signed. Volunteer: A. Ressel.</i>${S.moleHelped ? '<br><i>In your pocket, the seed is still humming.</i>' : ''}`;
@@ -1526,7 +1533,7 @@ function update(dt) {
   S.spike = Math.max(0, S.spike - dt * .5); S.flash = Math.max(0, S.flash - dt * 1.6); S.tension = Math.max(0, S.tension - dt * .5);
   const combatMode = !!(currentCh && currentCh.combat);
   S.listen = lerp(S.listen, keys.KeyR && S.running && !combatMode ? 1 : 0, clamp(dt * 5, 0, 1)); S.ring = Math.max(0, S.ring - dt * .006);
-  if (S.listen > .5 && S.chapter !== 5) S.sanity = Math.max(0, S.sanity - dt * .008);
+  if (S.listen > .5 && S.chapter !== 5 && !S.perks.has('resonance')) S.sanity = Math.max(0, S.sanity - dt * .008);
   const eyeT = keys.KeyQ && S.input ? 1 : 0; S.eye = lerp(S.eye, eyeT, clamp(dt * 9, 0, 1));
   S.fade = lerp(S.fade, S.fadeTarget, clamp(dt * (S.fadeTarget ? 1.5 : 4), 0, 1));
   if (S.running) { if (!combatMode) { movePlayer(dt); if (S.shake > 0) { S.shake = S.calm ? 0 : Math.max(0, S.shake - dt); camera.position.x += (Math.random() - .5) * S.shake * .35; camera.position.y += (Math.random() - .5) * S.shake * .35; } } } else { player.yaw = Math.PI * .85 + Math.sin(S.time * .15) * .15; camera.position.set(player.x, 1.62, player.z); }
@@ -1575,7 +1582,7 @@ requestAnimationFrame(frame);
 
 // debug / test hooks
 window.HL = {
-  T, S, A, $, PH, rnd, clamp, lerp, pick, mkCanvas, noise, mulberry, texWood, texNoise, texChecker, texWall, session, canvas, keys, mouseNDC, camera, scene, renderer, post, amb, moon, torch,
+  T, S, A, $, PH, grantPerk, perk: n => S.perks.has(n), rnd, clamp, lerp, pick, mkCanvas, noise, mulberry, texWood, texNoise, texChecker, texWall, session, canvas, keys, mouseNDC, camera, scene, renderer, post, amb, moon, torch,
   mat, tmat, box, cyl, sph, slab, wallBox, pointLight, clearWorld, addInteract, colliders, interactables, updaters, resolve, losBlocked, makeFighter, makeWatcher, makeDoor, animateDoor, canSee,
   say, card, later, showEnd, goChapter, startGame, lockPointer, chOffice, FAMILY, player, watcher, addEcho,
   get world() { return world; }, idx: {}, cleanups: [],
@@ -1583,6 +1590,6 @@ window.HL = {
 };
 window.__dream = { ch4, chOffice, chCombat, session, newSession, S, player, goChapter, startGame, watcher, camera, chapters, say, colliders };
 // Deep link (?debug#ch=N). Run by the last-loaded module, because chapters 7-9 register after this file executes.
-HL.debugBoot = () => { const m = /ch=(\d)/.exec(location.hash); if (m && /debug/.test(location.search) && chapters[+m[1]]) { S.running = true; S.startCh = +m[1]; goChapter(+m[1]); $('menu').classList.add('hidden'); } };
+HL.debugBoot = () => { const m = /ch=(\d+)/.exec(location.hash); if (m && /debug/.test(location.search) && chapters[+m[1]]) { const pk = /perks=([\w,]+)/.exec(location.search); if (pk) S.perks = new Set(pk[1].split(',')); S.running = true; S.startCh = +m[1]; goChapter(+m[1]); $('menu').classList.add('hidden'); } };
 if (!document.querySelector('script[src="naval.js"]')) HL.debugBoot();
 })();

@@ -2,7 +2,8 @@
    Pure data so Node can validate it (scripts/test-maps.js). Legend:
      # wall   D desk (blocks movement and bullets)   d door (swings open, stuns whoever stands behind it)
      P start  X exit lift   w weapon   g pistol guard   b bat guard   s shotgun heavy   k blade-runner (lunges)
-     o optic sniper (laser)   x psycho (fast, erratic)   C the Chairman (boss) */
+     o optic sniper (laser)   x psycho (fast, erratic)
+     W Captain Vance (mid-boss)   M Dr. Santoro (mid-boss)   C the Chairman (final boss) */
 (function (root) {
   'use strict';
   const FLOORS = [
@@ -32,7 +33,7 @@
       '#..w....#...D..#...k...#',
       '#.......#......#.......#',
       '####d####..w...####d####',
-      '#.........g...........X#',
+      '#.........g....W......X#',
       '########################'] },
     { name: 'Floor 3: The Improvement Suites', sub: 'Where Turin buys itself a better body, and loses the rest', pal: { a: '#1e0a2e', b: '#2c1044', line: '#ff4ad0', glow: 0xff4ad0, wall: 0x140820 }, pool: ['shotgun', 'smg', 'knife', 'bat'], map: [
       '########################',
@@ -41,7 +42,7 @@
       '#...d.....d.....d......#',
       '#...#..w..#..w..#......#',
       '#####..#######..########',
-      '#......................#',
+      '#...........M..........#',
       '#.o..####......####..o.#',
       '#....#...x....x.#......#',
       '#.w..d..........d....w.#',

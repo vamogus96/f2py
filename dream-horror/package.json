@@ -7,8 +7,9 @@
     "start": "node server.js",
     "check:licenses": "node scripts/check-licenses.js",
     "test:physics": "node scripts/test-physics.js",
-    "test": "npm run test:physics && npm run test:maps && npm run check:licenses",
-    "test:maps": "node scripts/test-maps.js"
+    "test": "npm run test:physics && npm run test:maps && npm run test:archetypes && npm run check:licenses",
+    "test:maps": "node scripts/test-maps.js",
+    "test:archetypes": "node scripts/test-archetypes.js"
   },
   "dependencies": {
     "ws": "^8.18.0"

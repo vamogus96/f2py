@@ -217,7 +217,7 @@ const chNaval = {
     nav.classList.add('hidden'); res.classList.add('hidden');
     if (!this.autostart) this.openLobby(); else { const o = this.autostart; this.autostart = null; this.start(o); }
   },
-  upgrades() { let p = { board: 0, barrel: 0 }; try { if (S.day && S.day.parts) p = S.day.parts; else { const sv = JSON.parse(localStorage.getItem('hl-save-v1') || 'null'); if (sv && sv.parts) p = sv.parts; } } catch (e) { /* ignore */ } return { board: clamp(p.board | 0, 0, 4), barrel: clamp(p.barrel | 0, 0, 4) }; },
+  upgrades() { let p = { board: 0, barrel: 0 }; try { if (S.day && S.day.parts) p = S.day.parts; else { const sv = JSON.parse(localStorage.getItem('hl-save-v1') || 'null'); if (sv && sv.parts) p = sv.parts; } } catch (e) { /* ignore */ } const g = HL.perk('gunnery') ? 1 : 0; return { board: clamp((p.board | 0) + g, 0, 4), barrel: clamp((p.barrel | 0) + g, 0, 4) }; },
   openLobby() {
     const u = this.upgrades(); $('nvUpg').innerHTML = `Ship upgrades from your workbench: <b>${u.barrel}</b> barrel(s) (+damage, +range) · <b>${u.board}</b> fire-control board(s) (faster reload, tighter spread). Craft more at the lathe and PCB bench.`;
     $('nvUrl').value = $('nvUrl').value || (location.protocol.startsWith('http') ? (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws' : 'ws://localhost:8787/ws');

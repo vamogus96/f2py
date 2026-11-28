@@ -63,7 +63,9 @@ const KINDS = {
   k: { k: 'blade', look: 'melee', weapon: null, speed: 3.4, cone: 1.0, range: 11, react: .3, tint: 0xff9a2a },
   o: { k: 'sniper', look: 'gunner', weapon: 'rifle', speed: 0, cone: .45, range: 22, react: .2, tint: 0x40e0ff },
   x: { k: 'psycho', look: 'verdant', weapon: null, speed: 5.0, cone: 1.5, range: 12, react: .15, tint: 0xff3acb },
-  C: { k: 'boss', look: 'gunner', weapon: 'smg', speed: 2.1, cone: 3.14, range: 22, react: .1, tint: 0xffd24a, scale: 1.35, plates: 3 },
+  C: { k: 'boss', look: 'gunner', weapon: 'smg', speed: 2.1, cone: 3.14, range: 22, react: .1, tint: 0xffd24a, scale: 1.35, plates: 3, who: 'THE CHAIRMAN', arch: 'tyrant', plateColor: 0xffd24a },
+  W: { k: 'warrior', look: 'gunner', weapon: 'shotgun', speed: 2.6, cone: 3.14, range: 16, react: .2, tint: 0xff5a2a, scale: 1.3, plates: 2, who: 'CAPTAIN VANCE', arch: 'warrior', plateColor: 0xff5a2a },
+  M: { k: 'magician', look: 'gunner', weapon: 'pistol', speed: 2.2, cone: 3.14, range: 18, react: .2, tint: 0xb04aff, scale: 1.2, plates: 2, who: 'DR. SANTORO', arch: 'magician', plateColor: 0xb04aff },
 };
 function weaponMesh(type) {
   const g = new T.Group(), dk = HL.mat({ color: 0x2a2c30, emissive: 0x101010 });
@@ -180,12 +182,14 @@ const chHot = {
   },
   reactMul() { return this.has('reflex') ? 1.5 : 1; },
   canSee(e, tx, tz) {
-    const dx = tx - e.x, dz = tz - e.z, d = Math.hypot(dx, dz); if (d > e.def.range) return false;
+    const dx = tx - e.x, dz = tz - e.z, d = Math.hypot(dx, dz); if (d > e.def.range * (HL.perk('lowProfile') ? .85 : 1)) return false;
     let da = Math.atan2(dx, dz) - e.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); if (Math.abs(da) > e.def.cone) return false;
     return !this.blocked(e.x, e.z, tx, tz);
   },
   /* ───── scoring ───── */
-  mult() { return 1 + this.psy() / 200; },
+  mult() { return 1 + this.psy() / (HL.perk('overclock') ? 150 : 200); },
+  cdMul() { return HL.perk('gunnery') ? .9 : 1; },
+  nz() { return HL.perk('lowProfile') ? .7 : 1; },
   psy() { return Math.min(130, this.psyBase + this.F.kills * 1.5); },
   award(base, label, x, z) {
     this.combo = this.comboT > 0 ? Math.min(this.combo + 1, 9) : 1; this.comboT = 2.6; const pts = Math.round(base * this.combo * this.mult());
@@ -193,19 +197,25 @@ const chHot = {
   },
   /* ───── enemy damage states ───── */
   kill(e, how, dir) {
-    if (!e.alive) return; if (e.k === 'boss') { if (e.inv > 0) return; e.plates--; e.inv = .9; e.flash = .9; A.sting(.4); HL.S.flash = .25; this.puff(e.x, e.z, 0xffd24a, 10); this.popup(e.plates ? 'ARMOUR BROKEN' : 'CHAIRMAN DOWN', e.x, e.z, '#ffd24a'); if (e.plates > 0) return; }
-    e.alive = false; HL.world.remove(e.g); this.F.kills++; this.stats.kills++; if (how === 'exec') this.stats.exec++;
+    if (!e.alive) return; if (e.def.plates) { if (e.inv > 0) return; e.plates--; e.inv = .9; e.flash = .9; A.sting(.4); HL.S.flash = .25; this.puff(e.x, e.z, e.def.plateColor, 10); this.popup(e.plates ? 'ARMOUR BROKEN' : e.def.who + ' DOWN', e.x, e.z, '#ffd24a'); if (e.plates > 0) return; }
+    e.alive = false; HL.world.remove(e.g); this.F.kills++; if (e.def.arch) this.defeated(e.def); this.stats.kills++; if (how === 'exec') this.stats.exec++;
     const base = { gun: 100, melee: 120, exec: 160, door: 130, thrown: 110 }[how] || 100, label = { exec: 'EXECUTION', door: 'DOOR', thrown: 'THROWN' }[how] || '';
     this.award(base, label, e.x, e.z); this.gore(e, dir || 0); if (e.weapon && e.weapon !== 'rifle' && !e.dropped) { e.dropped = true; this.addPickup(e.x, e.z, e.weapon, null, e.weapon === 'pistol' ? 4 : null); }
     A.burst(3200, .5, .3, .3); [1800, 2600, 3500].forEach((f, i) => A.tone(f * rnd(.9, 1.1), .22, .035, 'triangle', i * .03)); A.thump(.5); HL.S.shake = Math.max(HL.S.shake || 0, .2);
     if (this.F.enemies.every(x => !x.alive)) { this.F.cleared = true; this.msg('FLOOR CLEAR: GET TO THE LIFT', 3000); A.chime(); }
   },
+  /* a mid-boss or boss falls: hand over the boon (archetypes.js) */
+  defeated(def) {
+    const a = window.HLArch.byId(def.arch); if (!a) return; this.stats.bosses = (this.stats.bosses || 0) + 1;
+    if (a.perk && HL.grantPerk(a.perk, a.name, a.lines.grant.replace(/^[^:]+: ?/, ''))) { this.boons = (this.boons || []).concat(a.perk); this.msg('NEW BOON: ' + a.boon.split(':')[0].toUpperCase(), 3200); }
+    else if (def.arch === 'tyrant') HL.S.chairmanDown = true;
+  },
   down(e, secs, how) {
-    if (!e.alive) return; if (e.k === 'boss') { this.kill(e, how || 'melee'); return; } if (e.down > 0) { e.down = Math.max(e.down, secs); return; }
+    if (!e.alive) return; if (e.def.plates) { this.kill(e, how || 'melee'); return; } if (e.down > 0) { e.down = Math.max(e.down, secs); return; }
     e.down = secs; e.state = 'down'; e.lunge = 0; e.tele = 0; e.g.rotation.x = -Math.PI / 2; e.g.position.y = .25; if (e.cone) e.cone.visible = false; this.puff(e.x, e.z, 0xffffff, 4); A.burst(500, 1, .2, .3);
   },
   gore(e, dir) {
-    const col = e.k === 'psycho' ? 0xff3acb : e.k === 'boss' ? 0xffd24a : 0xc01028, sm = new T.MeshLambertMaterial({ color: col, emissive: 0x300008, flatShading: true, transparent: true, opacity: 1 });
+    const col = e.k === 'psycho' ? 0xff3acb : e.def && e.def.plates ? e.def.plateColor : 0xc01028, sm = new T.MeshLambertMaterial({ color: col, emissive: 0x300008, flatShading: true, transparent: true, opacity: 1 });
     for (let i = 0; i < 16; i++) { const sh = new T.Mesh(new T.TetrahedronGeometry(rnd(.06, .16)), sm); sh.position.set(e.x + rnd(-.2, .2), rnd(.4, 1.6), e.z + rnd(-.2, .2)); HL.world.add(sh); const a = dir + rnd(-1, 1), sp = rnd(2, 7); this.F.fx.push({ m: sh, mat: sm, vx: Math.sin(a) * sp, vy: rnd(1, 5), vz: Math.cos(a) * sp, rx: rnd(-9, 9), life: 1.5 }); }
     const dec = new T.Mesh(new T.CircleGeometry(rnd(.5, .95), 12), new T.MeshBasicMaterial({ color: col, transparent: true, opacity: .75 })); dec.rotation.x = -Math.PI / 2; dec.position.set(e.x + Math.sin(dir) * .4, .02, e.z + Math.cos(dir) * .4); dec.scale.set(1, rnd(.6, 1.6), 1); HL.world.add(dec);
   },
@@ -221,7 +231,7 @@ const chHot = {
   attack() {
     const p = this.p; if (!p.alive || p.cd > 0 || S.paused) return; const w = this.weaponDef();
     if (w.melee) {
-      p.cd = w.cd; p.swing = .22; A.burst(700, 1, .12, .25); this.noise(p.x, p.z, w.noise);
+      p.cd = w.cd * this.cdMul(); p.swing = .22; A.burst(700, 1, .12, .25); this.noise(p.x, p.z, w.noise * this.nz());
       // a downed guard in reach is always executed first
       const targets = this.F.enemies.filter(e => e.alive && Math.hypot(e.x - p.x, e.z - p.z) < w.range + .35).map(e => { const dx = e.x - p.x, dz = e.z - p.z; let da = Math.atan2(dx, dz) - p.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); return { e, da: Math.abs(da), dir: Math.atan2(dx, dz) }; }).filter(t => (t.da < w.arc / 2 || Math.hypot(t.e.x - p.x, t.e.z - p.z) < .8) && !this.blocked(p.x, p.z, t.e.x, t.e.z));
       targets.sort((a, b) => (b.e.down > 0) - (a.e.down > 0) || a.da - b.da);
@@ -229,7 +239,7 @@ const chHot = {
       if (this.p.weapon && this.p.weapon.type === 'bat' && targets.length) this.msg('', 0);
     } else {
       if (p.weapon.ammo <= 0) { A.tone(1800, .05, .05, 'square'); p.cd = .2; this.msg('EMPTY: RIGHT CLICK TO THROW IT', 1200); return; }
-      p.weapon.ammo--; p.cd = w.cd; this.noise(p.x, p.z, w.noise);
+      p.weapon.ammo--; p.cd = w.cd * this.cdMul(); this.noise(p.x, p.z, w.noise * this.nz());
       for (let i = 0; i < w.pellets; i++) this.shoot(p.x + Math.sin(p.ang) * .7, p.z + Math.cos(p.ang) * .7, p.ang + (Math.random() - .5) * w.spread, 24, 'p');
       this.F.muzzle.position.set(p.x + Math.sin(p.ang) * .9, 1.4, p.z + Math.cos(p.ang) * .9); this.F.muzzle.intensity = 3; A.burst(1400, .7, .18, .5); A.thump(.4); HL.S.shake = Math.max(HL.S.shake || 0, .14);
     }
@@ -268,10 +278,10 @@ const chHot = {
     const p = this.p, K = HL.keys; if (!p.alive) return;
     p.cd = Math.max(0, p.cd - dt); p.swing = Math.max(0, p.swing - dt); p.inv = Math.max(0, p.inv - dt); p.dashCd = Math.max(0, p.dashCd - dt); p.glitch = Math.max(0, p.glitch - dt);
     // cyberpsychosis episodes: above 70% the body stops obeying for a moment
-    if (psy >= 70) { this.episodeT -= dt; if (this.episodeT <= 0) { this.episodeT = psy >= 100 ? rnd(3.5, 6) : rnd(9, 14); p.glitch = 1.1; this.msg('CYBERPSYCHOSIS EPISODE', 900); A.whisperBurst(.15); HL.S.spike = .5; this.spawnGhost(); } }
+    if (psy >= (HL.perk('overclock') ? 60 : 70)) { this.episodeT -= dt; if (this.episodeT <= 0) { this.episodeT = psy >= 100 ? rnd(3.5, 6) : rnd(9, 14); p.glitch = 1.1; this.msg('CYBERPSYCHOSIS EPISODE', 900); A.whisperBurst(.15); HL.S.spike = .5; this.spawnGhost(); } }
     let mx = (K.KeyD ? 1 : 0) - (K.KeyA ? 1 : 0), mz = (K.KeyS ? 1 : 0) - (K.KeyW ? 1 : 0); if (p.glitch > 0) { mx = -mx; mz = -mz; }
     const l = Math.hypot(mx, mz) || 1, sp = 5.3 * (p.dashT > 0 ? 3.4 : 1);
-    if (this.has('dash') && (K.ShiftLeft || K.ShiftRight) && p.dashCd <= 0 && (mx || mz)) { p.dashT = .18; p.dashCd = 2; p.inv = Math.max(p.inv, .22); A.burst(1200, 1, .2, .25); this.puff(p.x, p.z, 0x4ac8ff, 8); }
+    if (this.has('dash') && (K.ShiftLeft || K.ShiftRight) && p.dashCd <= 0 && (mx || mz)) { p.dashT = .18; p.dashCd = HL.perk('overclock') ? 1.4 : 2; p.inv = Math.max(p.inv, .22); A.burst(1200, 1, .2, .25); this.puff(p.x, p.z, 0x4ac8ff, 8); }
     p.dashT = Math.max(0, (p.dashT || 0) - dt);
     p.vx = PH.relax(p.vx, mx / l * sp * (mx || mz ? 1 : 0), p.dashT > 0 ? 40 : 16, dt); p.vz = PH.relax(p.vz, mz / l * sp * (mx || mz ? 1 : 0), p.dashT > 0 ? 40 : 16, dt);
     PH.moveCircle(p, p.vx * dt, p.vz * dt, p.r, HL.colliders);
@@ -325,13 +335,33 @@ const chHot = {
         else { goTo(e.tx, e.tz, def.speed); if (d < 1.0 && sees) { e.windup = (e.windup || 0) + dt; if (e.windup > .25 * rm) { this.hurt('blade'); e.windup = 0; } } }
       } else if (e.k === 'sniper') {
         face(Math.atan2(dx, dz), 3); if (sees) { e.aim += dt; if (e.aim >= 1.15 * rm && e.cd <= 0) { this.shoot(e.x + Math.sin(e.ang) * .8, e.z + Math.cos(e.ang) * .8, e.ang, 30, 'e', 0x40e0ff); e.cd = 2.4; e.aim = 0; this.noise(e.x, e.z, 22); A.burst(1800, .6, .2, .4); } } else e.aim = Math.max(0, e.aim - dt * 2);
+      } else if (e.k === 'warrior') {
+        if (e.lunge > 0) { e.lunge -= dt; PH.moveCircle(e, Math.sin(e.ang) * 13 * dt, Math.cos(e.ang) * 13 * dt, e.r, HL.colliders); if (p.alive && Math.hypot(p.x - e.x, p.z - e.z) < 1.05) this.hurt('warrior'); if (e.lunge <= 0) e.stunT = .9; }
+        else if (e.stunT > 0) { e.stunT -= dt; }
+        else if (e.tele > 0) { e.tele -= dt; face(Math.atan2(dx, dz), 3); if (e.tele <= 0) { e.lunge = .55; A.burst(900, 1, .3, .4); } }
+        else {
+          face(Math.atan2(dx, dz), 5); e.cd2 = (e.cd2 === undefined ? 2 : e.cd2) - dt;
+          if (sees && e.cd <= 0) { for (let i = 0; i < 5; i++) this.shoot(e.x + Math.sin(e.ang) * .9, e.z + Math.cos(e.ang) * .9, e.ang + (Math.random() - .5) * .42, 13, 'e', 0xff7a3a); e.cd = 1.5 * (0.9 + Math.random() * .2); this.noise(e.x, e.z, 20); A.burst(1100, .7, .2, .3); }
+          if (sees && d > 3 && d < 11 && e.cd2 <= 0) { e.tele = .6 * rm; e.cd2 = 4.5; A.tone(1300, .5, .05, 'sawtooth'); }
+          else if (d > 5) goTo(e.tx, e.tz, def.speed * (1 + .25 * (def.plates - e.plates)));
+        }
+      } else if (e.k === 'magician') {
+        face(Math.atan2(dx, dz), 5); e.blinkT = (e.blinkT === undefined ? 2 : e.blinkT) - dt;
+        if (e.lastPlates === undefined) e.lastPlates = e.plates;
+        if (e.plates < e.lastPlates) { e.lastPlates = e.plates; if (f.enemies.filter(x => x.alive && x.k === 'psycho').length < 2) { this.addEnemy('x', e.x + 1.4, e.z, () => .5); const ps = f.enemies[f.enemies.length - 1]; ps.state = 'attack'; ps.react = 0; ps.tx = p.x; ps.tz = p.z; this.popup('SUMMONED', e.x, e.z, '#b04aff'); } }
+        if (e.blinkT <= 0 && p.alive) {   // blink to a random OPEN cell 5-10 units from the player (never a wall or desk)
+          e.blinkT = 3; const open = []; f.grid.forEach((row, r) => row.forEach((ch, c) => { if (ch === '#' || ch === 'D' || ch === 'd') return; const q = f.P(c, r), dd = Math.hypot(q.x - p.x, q.z - p.z); if (dd > 5 && dd < 10) open.push(q); }));
+          const pool = open.length ? open : [];
+          if (pool.length) { const q = pool[(Math.random() * pool.length) | 0]; this.puff(e.x, e.z, 0xb04aff, 8); e.x = q.x; e.z = q.z; this.puff(e.x, e.z, 0xb04aff, 8); A.tone(700, .25, .05, 'triangle'); }
+        }
+        if (sees && e.cd <= 0) { for (let i = -1; i <= 1; i++) this.shoot(e.x + Math.sin(e.ang) * .8, e.z + Math.cos(e.ang) * .8, e.ang + i * .2, 12, 'e', 0xb04aff); e.cd = 1.4; this.noise(e.x, e.z, 18); A.burst(1000, .7, .2, .25); }
       } else if (e.k === 'boss') {
         face(Math.atan2(dx, dz), 4); if (e.cd <= 0 && sees) { const n = e.plates === 3 ? 5 : e.plates === 2 ? 7 : 9; for (let i = 0; i < n; i++) this.shoot(e.x + Math.sin(e.ang) * .9, e.z + Math.cos(e.ang) * .9, e.ang + (i - (n - 1) / 2) * .17, 11, 'e', 0xffd24a); e.cd = 1.5 - (3 - e.plates) * .25; this.noise(e.x, e.z, 22); A.burst(900, .7, .25, .3); }
         const strafe = Math.sin(f.t * .8) * 1.4, perp = [dz / d, -dx / d]; PH.moveCircle(e, (dx / d * (d > 8 ? 1 : d < 5 ? -1 : 0) + perp[0] * strafe) * def.speed * dt, (dz / d * (d > 8 ? 1 : d < 5 ? -1 : 0) + perp[1] * strafe) * def.speed * dt, e.r, HL.colliders);
       }
     }
     e.g.position.set(e.x, Math.abs(Math.sin(e.bob)) * .05 * (e.state === 'attack' ? 1 : 0), e.z); e.g.rotation.y = e.ang;
-    if (e.k === 'boss' && e.flash > 0) e.g.visible = Math.floor(f.t * 20) % 2 === 0; else e.g.visible = true;
+    if (e.def.plates && e.flash > 0) e.g.visible = Math.floor(f.t * 20) % 2 === 0; else e.g.visible = true;
     if (e.k === 'blade' && e.tele > 0) { /* telegraph handled by colour */ }
   },
   bulletsStep(dt) {
@@ -340,7 +370,7 @@ const chHot = {
       const b = f.bullets[i], ox = b.x, oz = b.z; b.x += b.vx * dt; b.z += b.vz * dt; b.life -= dt; b.m.position.set(b.x, 1.3, b.z); let dead = b.life <= 0;
       if (!dead) for (const c of HL.colliders) if (c.on && !c.low && PH.segmentBox(ox, oz, b.x, b.z, c)) { dead = true; this.puff(ox, oz, 0xffd080, 3); break; }
       if (!dead && b.owner === 'p') for (const e of f.enemies) if (e.alive && e.down <= 0 && PH.segmentCircle(ox, oz, b.x, b.z, e.x, e.z, e.r + .1)) { this.kill(e, 'gun', Math.atan2(b.vx, b.vz)); dead = true; break; }
-      if (!dead && b.owner === 'p') for (const e of f.enemies) if (e.alive && e.down > 0 && e.k !== 'boss' && PH.segmentCircle(ox, oz, b.x, b.z, e.x, e.z, e.r)) { this.kill(e, 'gun', Math.atan2(b.vx, b.vz)); dead = true; break; }
+      if (!dead && b.owner === 'p') for (const e of f.enemies) if (e.alive && e.down > 0 && !e.def.plates && PH.segmentCircle(ox, oz, b.x, b.z, e.x, e.z, e.r)) { this.kill(e, 'gun', Math.atan2(b.vx, b.vz)); dead = true; break; }
       if (!dead && b.owner === 'e' && p.alive && PH.segmentCircle(ox, oz, b.x, b.z, p.x, p.z, .3) && p.inv <= 0) { this.hurt('bullet'); dead = true; }   // invulnerable (dash) frames let bullets pass; plating consumes the bullet
       if (dead) { HL.world.remove(b.m); f.bullets.splice(i, 1); }
     }

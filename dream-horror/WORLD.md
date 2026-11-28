@@ -135,3 +135,8 @@ Use **Reroll the dream** for another.
 | Kasia Dorn | Concord shareholder, pays 2000 | approve | — |
 | Josef Dunmore | underpaid after the second hike | deny | Drowned House |
 | Aurel Ressel | your own loan, dated 15.03.47 | refer | Sleeper ("Next. Papers, please.") |
+
+## The cast (archetypes)
+Each archetype is an NPC or a mid-boss. See `docs/ARCHETYPES.md`.
+- **NPCs:** Ilse (the Caregiver), Nora (the Innocent), the Foreman (the Mentor), M (the Trickster), Nonna Eufemia (the Sage, who maps the sounds of the ringing), Director Valtis (the Ruler of the Bureau).
+- **Mid-bosses:** Captain Orsolya Vance (the Warrior, Head of Security on the Trading Floor), Dr. Santoro (the Magician, the Improvement Surgeon). **Final boss:** the Chairman (the Tyrant). Planned: the Watcher (the Shadow) and the Matriarch (the Devourer).
